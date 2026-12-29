@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BriefReady</title>
+<style>
+:root{--bg:#f3f6f8;--card:#fff;--ink:#14232e;--line:#c9d5dd;--main:#0b5c75;--ok:#1d7a46;--un:#9a5b00;--miss:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:20px 16px}
+h1{margin:0;color:var(--main)}h2{font-size:1.15rem;margin:28px 0 8px}
+textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--card);color:inherit}
+button{margin:8px 8px 0 0;padding:10px 16px;border:0;border-radius:8px;background:var(--main);color:#fff;font:inherit;cursor:pointer}
+button:disabled{opacity:.6}
+.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.item{background:var(--card);border-left:5px solid;padding:8px 12px;margin-bottom:8px}
+.Confirmed{border-color:var(--ok)}.Unclear{border-color:var(--un)}.Missing{border-color:var(--miss)}
+.item small{display:block;color:#53646f}
+</style>
+</head>
+<body>
+<main>
+<h1>BriefReady</h1>
+<p>Turn a vague project request into a clear brief.</p>
+<textarea id="request" rows="5" maxlength="4000" placeholder="Example: Build a modern website quickly with a contact form." aria-label="Project request"></textarea>
+<button id="go">Review request</button>
+<p><small>The text is sent to Google Gemini. Do not paste personal or private details.</small></p>
+<p id="msg" role="status"></p>
+<section id="result" hidden>
+  <h2>Original request</h2><div class="box" id="original"></div>
+  <h2>Review</h2><div id="items"></div>
+  <h2>Questions for the client</h2><ol id="questions"></ol>
+  <button id="copyQ">Copy questions</button>
+  <h2>Add the client's reply</h2>
+  <textarea id="reply" rows="3" maxlength="1000" aria-label="Client reply"></textarea>
+  <button id="update">Update brief</button>
+  <h2>Editable brief and checklist</h2>
+  <textarea id="brief" rows="18" aria-label="Brief"></textarea>
+  <button id="copyB">Copy brief</button>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let questionText = '', reviewed = '', replies = '';
+
+function el(tag, text, cls){ const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; }
+
+async function run(isUpdate){
+  const request = isUpdate ? reviewed : $('request').value.trim();
+  const reply = isUpdate ? (replies + '\n' + $('reply').value).trim() : '';
+  if (isUpdate && !$('reply').value.trim()) return $('msg').textContent = 'Type the client reply first.';
+  if (isUpdate && !confirm('Updating replaces your edits in the brief. Continue?')) return;
+  $('go').disabled = $('update').disabled = true;
+  $('msg').textContent = 'Reviewing…';
+  try {
+    const r = await fetch('/api/analyze', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ request, reply }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    reviewed = request; replies = reply; $('reply').value = '';
+    show(data);
+    $('msg').textContent = 'Done. Please check every point.';
+  } catch (e) { $('msg').textContent = e.message || 'Something went wrong. Try again.'; }
+  $('go').disabled = $('update').disabled = false;
+}
+
+function show({ items, questions }){
+  $('result').hidden = false;
+  $('original').textContent = reviewed + (replies ? '\n\nClient reply:\n' + replies : '');
+  $('items').replaceChildren(...items.map(i => {
+    const d = el('div', '', 'item ' + i.status);
+    d.append(el('b', i.status + ': '), i.text);
+    if (i.quote) d.append(el('small', 'Quote: "' + i.quote + '"'));
+    return d;
+  }));
+  const rank = { High:0, Medium:1, Low:2 };
+  questions.sort((a,b) => rank[a.priority] - rank[b.priority]);
+  $('questions').replaceChildren(...questions.map(q => el('li', q.question + ' (' + q.priority + ')')));
+  questionText = questions.map((q,n) => (n+1) + '. ' + q.question).join('\n');
+  const ok = items.filter(i => i.status === 'Confirmed');
+  const open = items.filter(i => i.status !== 'Confirmed');
+  const lines = a => a.length ? a.join('\n') : 'To be confirmed';
+  $('brief').value = 'PROJECT BRIEF\n\nConfirmed\n' + lines(ok.map(i => '- ' + i.text)) +
+    '\n\nTo be confirmed\n' + lines(open.map(i => '- ' + i.text)) +
+    '\n\nDeliverables checklist\n' + lines(ok.filter(i => ['Deliverable','Feature'].includes(i.category)).map(i => '[ ] ' + i.text)) +
+    '\n[ ] Acceptance criteria: check with client';
+}
+
+async function copy(text){
+  try { await navigator.clipboard.writeText(text); $('msg').textContent = 'Copied.'; alert('Copied'); }
+  catch { alert('Could not copy. Select the text and copy it.'); }
+}
+$('go').onclick = () => { replies = ''; run(false); };
+$('update').onclick = () => run(true);
+$('copyB').onclick = () => copy($('brief').value);
+$('copyQ').onclick = () => copy(questionText);
+</script>
+</body>
+</html>
