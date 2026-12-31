@@ -14,7 +14,7 @@ module.exports = async (req, res) => {
   const reply = String(req.body?.reply || '').trim();
   if (!request) return res.status(400).json({ error: 'Paste a project request first.' });
   if (request.length + reply.length > 5000) return res.status(400).json({ error: 'Text is too long. Keep it under 5000 characters.' });
-  const key = process.env.GEMINI_API_KEY;
+  const key = process.env.GEMINI_KEY;
   if (!key) return res.status(500).json({ error: 'GEMINI_API_KEY is not set in Vercel.' });
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
