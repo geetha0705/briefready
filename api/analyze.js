@@ -43,7 +43,7 @@ module.exports = async (req, res) => {
       if (!['Confirmed','Unclear','Missing'].includes(item.status)) item.status = 'Unclear';
       const found = item.quote && source.includes(norm(item.quote));
       if (item.status !== 'Missing' && !found) { item.status = 'Unclear'; item.quote = ''; item.text += ' (no matching quote, please check)'; }
-      if (item.status === 'Missing') item.quote = '';
+      if (item.status === 'Confirmed' && VAGUE.includes(norm(item.quote))) { item.status = 'Unclear'; item.text += ' (please confirm)'; }
       return item;
     });
 
